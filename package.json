@@ -1,0 +1,27 @@
+{
+  "name": "reru-server",
+  "version": "0.1.0",
+  "private": true,
+  "type": "module",
+  "engines": {
+    "node": ">=22"
+  },
+  "scripts": {
+    "dev": "node --watch src/index.js",
+    "start": "node src/index.js",
+    "db:setup": "bash scripts/db-setup.sh",
+    "db:up": "bash scripts/db-up.sh",
+    "db:down": "bash scripts/db-down.sh"
+  },
+  "dependencies": {
+    "@upstash/redis": "^1.41.1",
+    "better-auth": "^1.7.32",
+    "cors": "^2.8.6",
+    "express": "^5.3.0",
+    "ioredis": "^6.2.0",
+    "jose": "^6.3.1",
+    "kysely": "^0.29.10",
+    "nodemailer": "^11.1.0",
+    "pg": "^8.23.1"
+  }
+}

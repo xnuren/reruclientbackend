@@ -1,0 +1,115 @@
+# =============================================================================
+# reru-auth (reru-server) — .gitignore
+#
+# SECURITY RULE: anything that can hold a secret is ignored by default.
+# If a file is ever committed by mistake, treat its secret as compromised:
+# rotate it (see "Security & secrets" in README.md). Never use
+# `git add -f` to force-add a file matched below.
+# =============================================================================
+
+# -----------------------------------------------------------------------------
+# Secrets & configuration — NEVER commit real values
+# -----------------------------------------------------------------------------
+# Local environment (auto-loaded by src/env.js). Only the placeholder
+# template is tracked:
+.env
+.env.*
+!.env.example
+.envrc
+
+# TLS / signing key material, wherever it lives in the tree.
+# (Public certificates end in .crt and are NOT matched here — they are safe
+# to commit. Key files, bundles and PKCS#12 stores carry private keys.)
+*.key
+*.pem
+*.p12
+*.pfx
+*.pkcs8
+*.pkcs12
+id_rsa*
+id_ed25519*
+id_ecdsa*
+id_dsa*
+*.kdbx
+
+# Cloud / service credential files
+*credentials*.json
+credentials
+secrets.json
+service-account*.json
+.gcp/
+.aws/
+.azure/
+
+# The email-encryption keypair directory.
+# Everything in secure/ is private EXCEPT the public certificate, which the
+# frontend embeds and GET /api/auth/encryption-cert serves — that one file
+# is safe (and useful) to version so fresh clones can serve it.
+# NOTE: `secure/*` (contents), not `secure/` (the directory) — git cannot
+# re-include a file inside an excluded directory, only inside an excluded
+# contents pattern like this.
+secure/*
+!secure/validator-encryption.crt
+
+# -----------------------------------------------------------------------------
+# Dependencies & build output
+# -----------------------------------------------------------------------------
+node_modules/
+dist/
+build/
+.out/
+coverage/
+.nyc_output/
+.turbo/
+.cache/
+.parcel-cache/
+*.tsbuildinfo
+
+# -----------------------------------------------------------------------------
+# Local databases & toolchains (created by scripts/db-*.sh)
+# -----------------------------------------------------------------------------
+.tools/
+.data/
+*.rdb
+*.aof
+*.dump
+db.dump
+dump.sql
+
+# NOTE: package-lock.json IS tracked (reproducible installs) — do not ignore it.
+
+# -----------------------------------------------------------------------------
+# Logs, runtime & temp files
+# -----------------------------------------------------------------------------
+*.log
+logs/
+npm-debug.log*
+yarn-debug.log*
+yarn-error.log*
+pnpm-debug.log*
+*.pid
+*.pid.lock
+*.seed
+*.tgz
+.DS_Store
+Thumbs.db
+
+# -----------------------------------------------------------------------------
+# Editors & IDEs (personal settings only; shared config stays tracked)
+# -----------------------------------------------------------------------------
+.idea/
+*.swp
+*.swo
+*~
+.vscode/*
+!.vscode/extensions.json
+!.vscode/settings.json
+
+# -----------------------------------------------------------------------------
+# Misc local files
+# -----------------------------------------------------------------------------
+*.local
+*.tmp
+tmp/
+temp/
+.env.local
