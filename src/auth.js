@@ -5,37 +5,69 @@
  */
 export const MAGIC_LINK_TTL_MS = 15 * 60 * 1000;
 export const MAGIC_LINK_COOLDOWN_MS = 30 * 1000;
-/** Max magic-link emails issued per email address per rolling hour. */
-export const MAGIC_LINK_HOURLY_LIMIT = 10;
-export const MAGIC_LINK_HOURLY_WINDOW_SECONDS = 60 * 60;
 
-const isProduction = process.env.NODE_ENV === "production";
+/** Rolling-hour issuance caps (fixed windows, see routes.js issueMagicLink). */
+export const MAGIC_LINK_HOURLY_WINDOW_SECONDS = 60 * 60;
+/**
+ * Per (IP, email) pair: one client may request at most this many links
+ * for one address per hour.
+ */
+export const MAGIC_LINK_PER_IP_EMAIL_HOURLY_LIMIT = 10;
+/**
+ * Per email globally (all IPs): a higher backstop so a single attacker
+ * cannot exhaust a victim's pair quota from many IPs and lock them out,
+ * while still bounding total mail to any one address.
+ */
+export const MAGIC_LINK_PER_EMAIL_HOURLY_LIMIT = 30;
+/**
+ * Per IP globally (all addresses): one client hammering many different
+ * addresses is capped too, bounding total mail sent from a single IP.
+ */
+export const MAGIC_LINK_PER_IP_HOURLY_LIMIT = 60;
+
+/**
+ * True only in explicit local development. Every dev-only shortcut
+ * (Turnstile skip, devMagicLink exposure, link logging) is gated on the
+ * exact string "development" — an unset or mistyped NODE_ENV on a real
+ * deployment must fail closed, never open.
+ */
+export const isDevelopment = process.env.NODE_ENV === "development";
+
+/**
+ * Whether working sign-in links may be exposed in API responses / Redis
+ * for local demos. Requires BOTH NODE_ENV=development AND
+ * ALLOW_DEV_OTP=true — anything else (production, staging, unset) is off.
+ */
+export function devOtpEnabled() {
+  return isDevelopment && process.env.ALLOW_DEV_OTP === "true";
+}
 
 /**
  * Server-side Cloudflare Turnstile verification.
- * - The frontend's local-dev placeholder token is accepted outside
- *   production (the widget cannot run without a site key).
- * - Without a configured secret, verification is skipped outside
- *   production and refused in production.
+ * - The frontend's local-dev placeholder token is accepted ONLY in
+ *   development (the widget cannot run there without a site key).
+ * - Without a configured secret, verification is skipped ONLY in
+ *   development and refused with `notConfigured` everywhere else —
+ *   including production, staging, and an unset NODE_ENV.
  */
 export async function verifyTurnstile(token, remoteIp) {
   const secret = process.env.TURNSTILE_SECRET_KEY ?? "";
 
   if (!token || token === "dev-placeholder-token") {
-    if (!isProduction) {
-      console.warn("[turnstile] skipped (dev placeholder token)");
+    if (isDevelopment) {
+      console.warn("[turnstile] skipped (dev placeholder token, development only)");
       return { ok: true };
     }
     return { ok: false };
   }
 
   if (!secret) {
-    if (isProduction) {
-      console.error("[turnstile] TURNSTILE_SECRET_KEY is not configured");
-      return { ok: false, notConfigured: true };
+    if (isDevelopment) {
+      console.warn("[turnstile] skipped (no TURNSTILE_SECRET_KEY set, development only)");
+      return { ok: true };
     }
-    console.warn("[turnstile] skipped (no TURNSTILE_SECRET_KEY set)");
-    return { ok: true };
+    console.error("[turnstile] TURNSTILE_SECRET_KEY is not configured");
+    return { ok: false, notConfigured: true };
   }
 
   try {

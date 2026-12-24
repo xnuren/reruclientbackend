@@ -11,6 +11,35 @@ import { authRouter } from "./routes.js";
 
 const app = express();
 const port = Number(process.env.PORT ?? 4000);
+
+// Per-IP rate limits and Turnstile's remoteip both rely on req.ip. By
+// default Express does NOT trust X-Forwarded-For (req.ip is the direct
+// peer) — correct when this server is exposed directly, since clients
+// could otherwise spoof XFF to mint fresh IPs. Behind a trusted proxy
+// (one that strips/sets XFF itself), set TRUST_PROXY to the hop count
+// (e.g. TRUST_PROXY=1) or a proxy address so req.ip is the real client.
+const trustProxy = process.env.TRUST_PROXY?.trim();
+if (trustProxy) {
+  if (/^\d+$/.test(trustProxy)) {
+    app.set("trust proxy", Number(trustProxy));
+  } else if (trustProxy === "true" || trustProxy === "false") {
+    app.set("trust proxy", trustProxy === "true");
+  } else {
+    app.set(
+      "trust proxy",
+      trustProxy
+        .split(",")
+        .map((part) => part.trim())
+        .filter(Boolean),
+    );
+  }
+}
+
+if (process.env.NODE_ENV === "development") {
+  console.warn(
+    "[server] NODE_ENV=development — Turnstile bypass and devMagicLink are ENABLED. Never deploy like this.",
+  );
+}
 const allowedOrigins = (process.env.FRONTEND_ORIGIN ?? "http://localhost:3000")
   .split(",")
   .map((origin) => origin.trim())

@@ -11,6 +11,17 @@ const transporter = SMTP_HOST
     })
   : null;
 
+const isProduction = process.env.NODE_ENV === "production";
+const isDevelopment = process.env.NODE_ENV === "development";
+
+if (isProduction && !transporter) {
+  // Loud on purpose: without SMTP, no magic link can be delivered, and
+  // working sign-in links must never end up in production logs.
+  console.error(
+    "[mailer] SMTP_HOST is not configured in production — magic links cannot be delivered",
+  );
+}
+
 function escapeHtml(value) {
   return value
     .replaceAll("&", "&amp;")
@@ -19,9 +30,20 @@ function escapeHtml(value) {
     .replaceAll('"', "&quot;");
 }
 
-/** Delivers the magic sign-in link email, or logs it when SMTP is unset. */
+/**
+ * Delivers the magic sign-in link email. When SMTP is unset the link is
+ * printed ONLY in explicit development mode; in production (or any other
+ * mode) this throws instead — a working sign-in link must never be
+ * written to production logs. Callers treat delivery failure as
+ * log-only (see bauth.js) so responses stay enumeration-resistant.
+ */
 export async function sendMagicLinkEmail(email, link, intent) {
   if (!transporter) {
+    if (!isDevelopment) {
+      throw new Error(
+        "SMTP is not configured (SMTP_HOST unset) — refusing to log a sign-in link outside development",
+      );
+    }
     console.log(`[mailer:dev] Sign-in link for ${email}: ${link}`);
     return { delivered: false };
   }

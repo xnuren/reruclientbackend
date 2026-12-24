@@ -15,6 +15,17 @@ import { recordJti } from "./magic-store.js";
  * enforces the ±5-minute freshness window, and rejects replays via
  * Redis JTI recording. Non-JWE values (curl/tests) pass through as
  * plaintext, exactly like the validator.
+ *
+ * SECURITY NOTE — do not rely on this layer as a security control. It
+ * is privacy/hygiene only: plaintext submission is accepted by design
+ * for non-browser callers, so an encrypted payload proves nothing
+ * about the submitter. The actual abuse controls are Turnstile, the
+ * atomic cooldown, and the hourly caps in routes.js, plus Better
+ * Auth's hashed single-use tokens. Within the JWE path itself, a
+ * `jti` is REQUIRED (payloads without one are rejected) and replays
+ * are rejected via Redis; that check fails open on Redis errors,
+ * which is acceptable only because the ±5-minute freshness window
+ * bounds replay impact and the layers above carry the real weight.
  */
 
 const serverRoot = join(dirname(fileURLToPath(import.meta.url)), "..");
@@ -116,20 +127,31 @@ export async function decryptEmailInput(value) {
     );
   }
 
-  if (typeof payload.jti === "string" && payload.jti) {
-    let replayed = false;
-    try {
-      replayed = await recordJti(payload.jti);
-    } catch (error) {
-      // Fail open like the validator: replay check must not take auth down.
-      console.error("[email-crypto] JWE replay check failed (allowing):", error.message);
-    }
-    if (replayed) {
-      throw new EmailPayloadError(
-        "EMAIL_ENCRYPTION_FAILED",
-        "Invalid encrypted email payload.",
-      );
-    }
+  // JWE payloads must carry a jti — without one there is nothing to
+  // replay-protect, and the browser always sends one. (Plaintext
+  // submissions never reach here; see the header note on why that
+  // remains a deliberate, non-security-boundary acceptance.)
+  if (typeof payload.jti !== "string" || !payload.jti) {
+    throw new EmailPayloadError(
+      "EMAIL_ENCRYPTION_FAILED",
+      "Invalid encrypted email payload.",
+    );
+  }
+
+  let replayed = false;
+  try {
+    replayed = await recordJti(payload.jti);
+  } catch (error) {
+    // Fail open like the validator: this check is hygiene, not a
+    // security boundary (see header note), so a Redis error must not
+    // take auth down. The freshness window above bounds replay anyway.
+    console.error("[email-crypto] JWE replay check failed (allowing):", error.message);
+  }
+  if (replayed) {
+    throw new EmailPayloadError(
+      "EMAIL_ENCRYPTION_FAILED",
+      "Invalid encrypted email payload.",
+    );
   }
 
   return payload.email;
