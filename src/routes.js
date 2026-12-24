@@ -144,10 +144,20 @@ async function issueMagicLink(email, intent, req, res) {
   // whole allowance: the tight 10/hour cap is per (IP, email) pair, with
   // a looser global per-email backstop (30/hour) and a per-IP global cap
   // (60/hour across all addresses) bounding total mail from one client.
+  //
+  // ORDER MATTERS: the per-(IP, email) pair cap is checked BEFORE the
+  // global per-email cap. Counters increment as they are checked, so if
+  // the global per-email counter went first, requests rejected by the
+  // pair cap would still consume the victim's global quota — one IP
+  // sending 31 requests (10 accepted) would lock the real owner (on a
+  // different IP) out for the rest of the hour. With the pair first,
+  // rejected attempts only ever burn the attacker's own pair/IP
+  // counters. (Residual trade-off: 3+ IPs could still fill the global
+  // 30 — accepted cost of bounding total mail to one address.)
   const caps = [
     { key: hourlyIpKey(ip), limit: MAGIC_LINK_PER_IP_HOURLY_LIMIT },
-    { key: hourlyEmailKey(email), limit: MAGIC_LINK_PER_EMAIL_HOURLY_LIMIT },
     { key: hourlyPairKey(ip, email), limit: MAGIC_LINK_PER_IP_EMAIL_HOURLY_LIMIT },
+    { key: hourlyEmailKey(email), limit: MAGIC_LINK_PER_EMAIL_HOURLY_LIMIT },
   ];
   for (const cap of caps) {
     const count = await incrementWithWindow(cap.key, MAGIC_LINK_HOURLY_WINDOW_SECONDS);
